@@ -22,6 +22,7 @@ export async function GET(request: Request) {
     // Arrays to track our cron logs
     const triggeredUsers: string[] = [];
     const remindedUsers: string[] = [];
+    const failedSends: string[] = [];
 
     const baseUrl = getBaseUrl();
 
@@ -35,8 +36,12 @@ export async function GET(request: Request) {
       // NEW ROBUST ESCALATION PROTOCOL (44 Days Total)
       // ----------------------------------------------------------------------
       
-      // FINAL TRIGGER: Over 44 days (2 weeks past the original 30-day check-in)
-      if (deltaDays >= 44 && user.switchStatus !== 'TRIGGERED') {
+      // FINAL TRIGGER: Over 44 days (2 weeks past the original 30-day check-in),
+      // but only once a reminder email has actually been delivered (REMINDER_2 is
+      // set only after a successful send). If every reminder failed, the status
+      // stays ACTIVE / REMINDER_1, we fall through and keep retrying the urgent
+      // warning instead of unlocking the vault without the owner ever being told.
+      if (deltaDays >= 44 && user.switchStatus === 'REMINDER_2') {
         await prisma.user.update({
           where: { id: user.id },
           data: { switchStatus: 'TRIGGERED' },
@@ -92,6 +97,7 @@ export async function GET(request: Request) {
           });
           if (sendError) {
             console.error(`Resend error sending URGENT_WARNING_3 to ${user.email}:`, sendError);
+            failedSends.push(`URGENT_WARNING_3_${user.email}`);
           } else {
             await prisma.user.update({
               where: { id: user.id },
@@ -114,6 +120,7 @@ export async function GET(request: Request) {
           });
           if (sendError) {
             console.error(`Resend error sending WARNING_2 to ${user.email}:`, sendError);
+            failedSends.push(`WARNING_2_${user.email}`);
           } else {
             await prisma.user.update({
               where: { id: user.id },
@@ -136,6 +143,7 @@ export async function GET(request: Request) {
           });
           if (sendError) {
             console.error(`Resend error sending REMINDER_1 to ${user.email}:`, sendError);
+            failedSends.push(`REMINDER_1_${user.email}`);
           } else {
             await prisma.user.update({
               where: { id: user.id },
@@ -151,7 +159,8 @@ export async function GET(request: Request) {
       success: true, 
       evaluated: users.length,
       triggered: triggeredUsers,
-      reminded: remindedUsers 
+      reminded: remindedUsers,
+      failed: failedSends,
     });
 
   } catch (error) {
