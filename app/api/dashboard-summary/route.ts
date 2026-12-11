@@ -27,12 +27,26 @@ function authorized(request: Request): boolean {
 
 const noStore = { 'Cache-Control': 'no-store' };
 
+const WARNING_AT_DAY = 37;
+
+// The daily cron only advances the status after a reminder email is sent, so a
+// status that lags behind the day count (with a day of grace for the cron) means
+// the reminder emails are failing.
+function remindersFailing(status: string, lastCheckInAt: Date | null): boolean {
+  if (!lastCheckInAt || status === 'TRIGGERED') return false;
+  const days = (Date.now() - lastCheckInAt.getTime()) / (1000 * 60 * 60 * 24);
+  if (days >= WARNING_AT_DAY + 1) return status !== 'REMINDER_2';
+  if (days >= REMINDER_AT_DAY + 1) return status === 'ACTIVE';
+  return false;
+}
+
 function summary(user: { switchStatus: string; lastCheckInAt: Date | null }) {
   return {
     status: user.switchStatus, // ACTIVE | REMINDER_1 | REMINDER_2 | TRIGGERED
     lastCheckInAt: user.lastCheckInAt ? user.lastCheckInAt.toISOString() : null,
     reminderAtDay: REMINDER_AT_DAY,
     triggerAtDay: TRIGGER_AT_DAY,
+    remindersFailing: remindersFailing(user.switchStatus, user.lastCheckInAt),
   };
 }
 
