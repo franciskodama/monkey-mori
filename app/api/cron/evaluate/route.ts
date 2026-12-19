@@ -5,6 +5,17 @@ import { generateCheckInToken } from '@/lib/token';
 import CheckInEmail from '@/components/emails/check-in';
 
 // This endpoint is automatically triggered by Vercel Cron and secured via a secret header.
+// Heartbeat for the personal dashboard. Never lets a bookkeeping failure
+// (for example, the table not created yet) break the cron itself.
+async function recordRun(ok: boolean, evaluated: number, failed: number) {
+  try {
+    const data = { lastRunAt: new Date(), ok, evaluated, failed };
+    await prisma.cronRun.upsert({ where: { id: 'evaluate' }, create: { id: 'evaluate', ...data }, update: data });
+  } catch (error) {
+    console.error('Could not record cron run:', error);
+  }
+}
+
 export async function GET(request: Request) {
   // 1. Security check: Ensure only Vercel (or us manually with the secret) can execute this
   const authHeader = request.headers.get('authorization');
@@ -159,8 +170,10 @@ export async function GET(request: Request) {
       }
     }
 
-    return NextResponse.json({ 
-      success: true, 
+    await recordRun(true, users.length, failedSends.length);
+
+    return NextResponse.json({
+      success: true,
       evaluated: users.length,
       triggered: triggeredUsers,
       reminded: remindedUsers,
@@ -169,6 +182,7 @@ export async function GET(request: Request) {
 
   } catch (error) {
     console.error('CRON Error:', error);
+    await recordRun(false, 0, 0);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }

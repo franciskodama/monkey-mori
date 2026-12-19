@@ -77,6 +77,16 @@ model Note {
   updatedAt  DateTime   @updatedAt
 }
 
+// One row per scheduled job (id = job name), updated at the end of each run,
+// so the personal dashboard can show when the cron last ran.
+model CronRun {
+  id        String   @id
+  lastRunAt DateTime
+  ok        Boolean
+  evaluated Int      @default(0)
+  failed    Int      @default(0)
+}
+
 enum SwitchStatus {
   ACTIVE
   REMINDER_1

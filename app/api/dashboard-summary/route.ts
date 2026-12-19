@@ -42,8 +42,20 @@ function remindersFailing(status: string, lastCheckInAt: Date | null): boolean {
   return false;
 }
 
-function summary(user: { switchStatus: string; lastCheckInAt: Date | null }) {
+// When the daily cron (00:00 UTC) last finished. Null if it never recorded a
+// run or the table is missing; the dashboard then just hides the line.
+async function lastCronRun() {
+  try {
+    const run = await prisma.cronRun.findUnique({ where: { id: 'evaluate' } });
+    return run ? { at: run.lastRunAt.toISOString(), ok: run.ok, failed: run.failed } : null;
+  } catch {
+    return null;
+  }
+}
+
+async function summary(user: { switchStatus: string; lastCheckInAt: Date | null }) {
   return {
+    lastCronRun: await lastCronRun(),
     status: user.switchStatus, // ACTIVE | REMINDER_1 | REMINDER_2 | REMINDER_3 | TRIGGERED
     lastCheckInAt: user.lastCheckInAt ? user.lastCheckInAt.toISOString() : null,
     reminderAtDay: REMINDER_AT_DAY,
@@ -63,7 +75,7 @@ export async function GET(request: Request) {
   if (!user) {
     return NextResponse.json({ error: 'User not found' }, { status: 404, headers: noStore });
   }
-  return NextResponse.json(summary(user), { headers: noStore });
+  return NextResponse.json(await summary(user), { headers: noStore });
 }
 
 export async function POST(request: Request) {
@@ -80,7 +92,7 @@ export async function POST(request: Request) {
       data: { lastCheckInAt: new Date(), switchStatus: 'ACTIVE' },
       select: { switchStatus: true, lastCheckInAt: true },
     });
-    return NextResponse.json(summary(user), { headers: noStore });
+    return NextResponse.json(await summary(user), { headers: noStore });
   } catch (error) {
     console.error('Dashboard check-in error:', error);
     return NextResponse.json({ error: 'Check-in failed' }, { status: 500, headers: noStore });
