@@ -36,12 +36,15 @@ export async function GET(request: Request) {
       // NEW ROBUST ESCALATION PROTOCOL (44 Days Total)
       // ----------------------------------------------------------------------
       
-      // FINAL TRIGGER: Over 44 days (2 weeks past the original 30-day check-in),
-      // but only once a reminder email has actually been delivered (REMINDER_2 is
-      // set only after a successful send). If every reminder failed, the status
-      // stays ACTIVE / REMINDER_1, we fall through and keep retrying the urgent
-      // warning instead of unlocking the vault without the owner ever being told.
-      if (deltaDays >= 44 && user.switchStatus === 'REMINDER_2') {
+      // Status ladder: ACTIVE -> REMINDER_1 (day 30) -> REMINDER_2 (day 37)
+      // -> REMINDER_3 (day 42, final 48-hour warning) -> TRIGGERED (day 44).
+      // Each status is set only after its email was actually sent.
+
+      // FINAL TRIGGER: Over 44 days, but only once the final 48-hour warning has
+      // been delivered (REMINDER_3). If it hasn't, we fall through to the day-42
+      // branch and keep retrying that warning instead of unlocking the vault
+      // without the owner being told.
+      if (deltaDays >= 44 && user.switchStatus === 'REMINDER_3') {
         await prisma.user.update({
           where: { id: user.id },
           data: { switchStatus: 'TRIGGERED' },
@@ -85,8 +88,9 @@ export async function GET(request: Request) {
       } 
       // WARNING 3: FINAL 48-HOUR URGENT WARNING (Day 42+)
       else if (deltaDays >= 42 && user.switchStatus !== 'TRIGGERED') {
-        // Only send if we haven't already sent REMINDER_2 or if status is still in an earlier reminder stage
-        if (user.email && user.switchStatus !== 'REMINDER_2') {
+        // Sent once, whatever earlier reminders went out (the day-37 one sets
+        // REMINDER_2, so this branch must not skip on it).
+        if (user.email && user.switchStatus !== 'REMINDER_3') {
           const token = generateCheckInToken(user.id);
           const checkInUrl = `${baseUrl}/api/check-in?u=${user.id}&t=${token}`;
           const { error: sendError } = await resend.emails.send({
@@ -101,7 +105,7 @@ export async function GET(request: Request) {
           } else {
             await prisma.user.update({
               where: { id: user.id },
-              data: { switchStatus: 'REMINDER_2' },
+              data: { switchStatus: 'REMINDER_3' },
             });
             remindedUsers.push(`URGENT_WARNING_3_${user.email}`);
           }

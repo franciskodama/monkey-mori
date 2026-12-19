@@ -81,6 +81,7 @@ enum SwitchStatus {
   ACTIVE
   REMINDER_1
   REMINDER_2
+  REMINDER_3
   TRIGGERED
 }
 

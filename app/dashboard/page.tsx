@@ -34,7 +34,7 @@ function getStatusConfig(status: string | undefined, lastCheckInAt: Date | null)
     ? `Next check-in: in ${daysRemaining} days` 
     : 'Check-in overdue!';
 
-  if (status === 'REMINDER_1' || status === 'REMINDER_2' || daysSince > 30) {
+  if (status === 'REMINDER_1' || status === 'REMINDER_2' || status === 'REMINDER_3' || daysSince > 30) {
     return {
       bg: 'bg-amber-500/10',
       border: 'border-amber-500/20',
